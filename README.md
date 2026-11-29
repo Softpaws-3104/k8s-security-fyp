@@ -133,13 +133,53 @@ Report: `reports/final-kubernetes-security-assessment.md`
 
 - Verified the Kubernetes cluster and security components.
 - Demonstrated authorized and unauthorized NetworkPolicy traffic.
-- Verified Falco shell execution detection.
-- Verified Falco package manager process detection.
+- Verified Falco shell and package-manager detection.
 - Verified hardened workload security contexts.
 - Verified Pod Security Admission and RBAC configurations.
-- Organized and committed live demonstration evidence.
-- Prepare the final project demonstration.
-- Complete final academic submission documentation.
+- Organized live demonstration evidence.
+- Final demonstration recording and academic submission remain.
+
+### M9 – Vulnerability Assessment <span>Completed</span>
+
+- Conducted baseline vulnerability assessment using Trivy.
+- Assessed Kubernetes security configurations using Kubescape.
+- Performed Kubernetes benchmark checks using kube-bench.
+- Saved scan reports and assessment summaries.
+- Documented baseline findings for security comparison.
+
+Evidence: `evidence/m9-baseline/`
+
+### M10 – Controlled Attack Simulations <span>Completed</span>
+
+- Performed six controlled Kubernetes security test scenarios.
+- Tested API reconnaissance and RBAC permissions.
+- Tested Pod Security Admission restrictions.
+- Tested NetworkPolicy access restrictions.
+- Tested access to a dummy Kubernetes Secret.
+- Documented attack simulation results.
+
+Evidence: `evidence/m10-attacks/`
+
+### M11 – Falco Runtime Detection <span>Completed with Limitation</span>
+
+- Deployed and verified Falco runtime monitoring.
+- Verified custom shell execution detection.
+- Verified custom package-manager execution detection.
+- Verified built-in detection of sensitive file access.
+- Collected runtime alert logs and rule validation evidence.
+- The custom Sensitive File Access in Container rule remains unverified.
+
+Evidence: `evidence/m11-falco-runtime/`
+
+### M12 – Final Project Verification <span>In Progress</span>
+
+- Verified Kubernetes node and namespace health.
+- Verified Pod Security Admission restricted labels.
+- Verified RBAC roles, role bindings and service accounts.
+- Verified NetworkPolicy resources.
+- Verified Falco pod and DaemonSet health.
+- Reviewed project milestone documentation and evidence.
+- Final README synchronization and submission checks remain.
 
 ## Repository Structure
 
@@ -150,19 +190,35 @@ k8s-security-fyp/
 │   ├── m6-falco/
 │   │   ├── controlled-shell-detection.log
 │   │   └── package-manager-detection.log
-│   │
 │   ├── m6-network/
 │   │   └── network-policy-test-results.txt
-│   │
 │   ├── m6-security/
 │   │   └── psa-rbac-hardening.txt
-│   │
-│   └── m8-demo/
-│       ├── network-policy-live-demo.txt
-│       ├── falco-runtime-live-demo.txt
-│       └── workload-security-context-verification.txt
+│   ├── m8-demo/
+│   │   ├── falco-runtime-live-demo.txt
+│   │   ├── network-policy-live-demo.txt
+│   │   └── workload-security-context-verification.txt
+│   ├── m9-baseline/
+│   │   ├── kube-bench-job.yaml
+│   │   ├── kube-bench-vulnerable.txt
+│   │   ├── kubescape-vulnerable.json
+│   │   ├── summary.md
+│   │   ├── trivy-vulnerable.json
+│   │   └── trivy-vulnerable.txt
+│   ├── m10-attacks/
+│   │   ├── A1.txt
+│   │   ├── A2.txt
+│   │   ├── A3.txt
+│   │   ├── A4.txt
+│   │   ├── A5.txt
+│   │   ├── A6.txt
+│   │   └── summary.md
+│   └── m11-falco-runtime/
+│       ├── README.md
+│       └── custom-rules.yaml
 │
 ├── falco/
+│   ├── custom-rules-values.yaml
 │   └── custom-rules.yaml
 │
 ├── hardened/
@@ -173,7 +229,27 @@ k8s-security-fyp/
 │   └── secure-pod.yaml
 │
 ├── reports/
-│   └── final-kubernetes-security-assessment.md
+│   ├── falco/
+│   │   ├── custom-rules-values.yaml
+│   │   ├── custom-rules.yaml
+│   │   ├── falco-custom-rules-validation.log
+│   │   ├── falco-daemonset-status.txt
+│   │   ├── falco-m5-runtime.log
+│   │   └── falco-pod-status.txt
+│   ├── falco-custom-shell-detection.log
+│   ├── falco-daemonset-status.txt
+│   ├── falco-pod-status.txt
+│   ├── falco-runtime-detection.log
+│   ├── final-kubernetes-security-assessment.md
+│   ├── network-workload-hardening-20261110.md
+│   ├── pod-security-assessment.md
+│   ├── pod-security-hardened.txt
+│   ├── pod-security-vulnerable.txt
+│   ├── psa-security-assessment-20261110.md
+│   ├── rbac-assessment-summary.md
+│   ├── rbac-hardened-results.txt
+│   ├── rbac-overprivilege-comparison-20261110.md
+│   └── rbac-vulnerable-baseline.txt
 │
 ├── vulnerable/
 │   ├── insecure-pod.yaml
@@ -183,8 +259,8 @@ k8s-security-fyp/
 │
 ├── kind-calico-config.yaml
 ├── kind-config.yaml
-├── rbac-pod-reader.yaml
 ├── rbac-pod-reader-binding.yaml
+├── rbac-pod-reader.yaml
 ├── .gitignore
 └── README.md
 ```
@@ -341,5 +417,9 @@ Repository: [Kubernetes Security FYP](https://github.com/Softpaws-3104/k8s-secur
 | M6 – Attack Simulation and Detection | Completed |
 | M7 – Security Assessment and Documentation | Completed |
 | M8 – Final Demonstration and Submission | In Progress |
+| M9 – Vulnerability Assessment | Completed |
+| M10 – Controlled Attack Simulations | Completed |
+| M11 – Falco Runtime Detection | Completed with Limitation |
+| M12 – Final Project Verification | In Progress |
 
-**Current focus:** M8 – Final Demonstration and Submission.
+**Current focus:** M12 – Final Project Verification, followed by the M8 final demonstration and academic submission.

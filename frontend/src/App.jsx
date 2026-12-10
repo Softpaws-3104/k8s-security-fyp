@@ -53,6 +53,13 @@ function App() {
   const [falcoLoading, setFalcoLoading] = useState(true)
   const [falcoError, setFalcoError] = useState('')
   const [falcoSource, setFalcoSource] = useState('unknown')
+  const [networkPolicies, setNetworkPolicies] = useState([])
+  const [networkLoading, setNetworkLoading] = useState(true)
+  const [networkError, setNetworkError] = useState('')
+  const [networkSource, setNetworkSource] = useState('unknown')
+  const [rbacData, setRbacData] = useState(null)
+  const [rbacLoading, setRbacLoading] = useState(true)
+  const [rbacError, setRbacError] = useState('')
 useEffect(() => {
   let cancelled = false
 
@@ -94,10 +101,82 @@ useEffect(() => {
     clearInterval(intervalId)
   }
 }, [])
+useEffect(() => {
+  let cancelled = false
+
+  async function loadNetworkPolicies() {
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/network/policies'
+      )
+
+      if (!response.ok) {
+        throw new Error('Network policy API request failed')
+      }
+
+      const data = await response.json()
+
+      if (!cancelled) {
+        setNetworkPolicies(data.policies ?? [])
+        setNetworkSource(data.source ?? 'unknown')
+        setNetworkError('')
+      }
+    } catch {
+      if (!cancelled) {
+        setNetworkError('Unable to retrieve live NetworkPolicies.')
+      }
+    } finally {
+      if (!cancelled) setNetworkLoading(false)
+    }
+  }
+
+  loadNetworkPolicies()
+  const intervalId = setInterval(loadNetworkPolicies, 15000)
+
+  return () => {
+    cancelled = true
+    clearInterval(intervalId)
+  }
+}, [])
 
 useEffect(() => {
   let cancelled = false
 
+  async function loadRbacData() {
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/rbac/overview'
+      )
+
+      if (!response.ok) {
+        throw new Error('RBAC API request failed')
+      }
+
+      const data = await response.json()
+
+      if (!cancelled) {
+        setRbacData(data)
+        setRbacError('')
+      }
+    } catch {
+      if (!cancelled) {
+        setRbacError('Unable to retrieve live RBAC data.')
+      }
+    } finally {
+      if (!cancelled) setRbacLoading(false)
+    }
+  }
+
+  loadRbacData()
+  const intervalId = setInterval(loadRbacData, 15000)
+
+  return () => {
+    cancelled = true
+    clearInterval(intervalId)
+  }
+}, [])
+useEffect(() => {
+  let cancelled = false
   async function loadFalcoEvents() {
     try {
       const response = await fetch(
@@ -247,9 +326,14 @@ const stats = [
 
         <div className="sidebar-bottom">
           <div className="connection-card">
-            <div className="connection-title"><span className="status-dot green-dot"/> Demo environment</div>
-            <p>Live cluster integration is not connected.</p>
-            <span className="connection-label">SIMULATED DATA</span>
+            <div className="connection-title">
+              <span className={`status-dot ${clusterLoading ? "orange-dot" : clusterError ? "red-dot" : "green-dot"}`}/>
+              Kubernetes Cluster
+            </div>
+            <p>{clusterLoading ? "Checking Kubernetes connection..." : clusterError ? "Kubernetes connection error." : "Kubernetes API connected."}</p>
+            <span className="connection-label">
+              {clusterLoading ? "CONNECTING" : clusterError ? "CLUSTER OFFLINE" : "CLUSTER CONNECTED"}
+            </span>
           </div>
           <div className="profile">
             <div className="avatar">KS</div>
@@ -266,7 +350,10 @@ const stats = [
             <div className="breadcrumb">Platform <span>/</span> <strong>{activePage}</strong></div>
           </div>
           <div className="topbar-actions">
-            <div className="environment-pill"><span className="status-dot green-dot"/> DEMO ENVIRONMENT</div>
+            <div className="environment-pill">
+              <span className={`status-dot ${(clusterLoading || falcoLoading) ? "orange-dot" : (clusterError || falcoError) ? "red-dot" : "green-dot"}`}/>
+              {(clusterLoading || falcoLoading) ? "CONNECTING" : (clusterError || falcoError) ? "CONNECTION ISSUE" : "LIVE ENVIRONMENT"}
+            </div>
             <button className="icon-button" aria-label="Search"><Search size={19}/></button>
             <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19}/><i/></button>
             <div className="top-avatar">KS</div>
@@ -592,6 +679,8 @@ const stats = [
               <th>NAMESPACE</th>
               <th>STATUS</th>
               <th>READY</th>
+              <th>RESTARTS</th>
+              <th>HEALTH</th>
               <th>NODE</th>
             </tr>
           </thead>
@@ -611,13 +700,24 @@ const stats = [
                 <td>
                   {pod.ready_containers}/{pod.total_containers}
                 </td>
+                <td>{pod.restart_count ?? 0}</td>
+                <td>
+                  <span className={`severity ${pod.healthy ? 'low' : 'high'}`}>
+                    {pod.healthy ? 'Healthy' : 'Unhealthy'}
+                  </span>
+                  {!pod.healthy && pod.container_reasons?.length > 0 && (
+                    <small className="pod-health-reason">
+                      {pod.container_reasons.join(', ')}
+                    </small>
+                  )}
+                </td>
                 <td>{pod.node || '—'}</td>
               </tr>
             ))}
 
             {filteredPods.length === 0 && (
               <tr>
-                <td colSpan="5">No matching pods found.</td>
+                <td colSpan="7">No matching pods found.</td>
               </tr>
             )}
           </tbody>
@@ -633,6 +733,450 @@ const stats = [
   </section>
           )}
 
+{activePage === 'Network Security' && (
+  <section className="k8s-workspace">
+
+    <div className="section-notice">
+      <Network size={18}/>
+      <div>
+        <strong>Live Network Security Monitoring</strong>
+        <p>
+          {networkError
+            ? networkError
+            : networkLoading
+              ? 'Loading NetworkPolicies...'
+              : `Connected to Kubernetes API · ${networkPolicies.length} NetworkPolicies`}
+        </p>
+      </div>
+    </div>
+
+    <section className="stats-grid">
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Total Policies</span>
+          <div className="stat-icon blue"><Shield size={19}/></div>
+        </div>
+        <div className="stat-value">{networkPolicies.length}</div>
+        <div className="stat-bottom">
+          <span>Cluster-wide</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Namespaces Covered</span>
+          <div className="stat-icon purple"><Boxes size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {new Set(networkPolicies.map(policy => policy.namespace)).size}
+        </div>
+        <div className="stat-bottom">
+          <span>With policies</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Ingress Policies</span>
+          <div className="stat-icon green"><ArrowUpRight size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {networkPolicies.filter(policy =>
+            policy.ingress_isolated
+          ).length}
+        </div>
+        <div className="stat-bottom">
+          <span>Ingress isolation enabled</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Egress Policies</span>
+          <div className="stat-icon orange"><Activity size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {networkPolicies.filter(policy =>
+            policy.egress_isolated
+          ).length}
+        </div>
+        <div className="stat-bottom">
+          <span>Egress isolation enabled</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+    </section>
+
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Network Policies</h2>
+          <p>Live Kubernetes NetworkPolicy configuration</p>
+        </div>
+        <span className="severity low">
+          {networkSource === 'live' ? 'LIVE' : networkSource.toUpperCase()}
+        </span>
+      </div>
+
+      {networkPolicies.map((policy, index) => (
+        <article
+          key={`${policy.namespace}-${policy.name}-${index}`}
+          className="policy-card"
+        >
+          <div className="panel-header">
+            <div>
+              <h3>{policy.name}</h3>
+              <p>Namespace: {policy.namespace}</p>
+            </div>
+            <span className="severity medium">
+              {policy.policy_types.join(', ')}
+            </span>
+          </div>
+
+          <div className="policy-details">
+            <div>
+              <strong>Target Pod Selector</strong>
+              <code>{JSON.stringify(policy.pod_selector)}</code>
+            </div>
+
+            <div>
+              <strong>Ingress Isolation</strong>
+              <span>{policy.ingress_isolated ? 'Enabled' : 'Not enabled'}</span>
+            </div>
+
+            <div>
+              <strong>Egress Isolation</strong>
+              <span>{policy.egress_isolated ? 'Enabled' : 'Not enabled'}</span>
+            </div>
+          </div>
+
+          <div className="policy-rules">
+            <strong>Ingress Rules ({policy.ingress_rules.length})</strong>
+
+            {policy.ingress_rules.length === 0 ? (
+              <p>No ingress allow rules defined.</p>
+            ) : (
+              policy.ingress_rules.map((rule, ruleIndex) => (
+                <div className="policy-rule" key={ruleIndex}>
+                  <strong>Rule {ruleIndex + 1}</strong>
+
+                  <p>
+                    Sources: {rule.from?.length
+                      ? rule.from.map(source =>
+                          source.pod_selector
+                            ? `Pod selector ${JSON.stringify(source.pod_selector)}`
+                            : source.namespace_selector
+                              ? `Namespace selector ${JSON.stringify(source.namespace_selector)}`
+                              : source.ip_block
+                                ? `IP block ${source.ip_block}`
+                                : 'Any source'
+                        ).join(', ')
+                      : 'Any source'}
+                  </p>
+
+                  <p>
+                    Ports: {rule.ports?.length
+                      ? rule.ports.map(port =>
+                          `${port.protocol}/${port.port ?? 'all'}`
+                        ).join(', ')
+                      : 'All ports'}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="policy-rules">
+            <strong>Egress Rules ({policy.egress_rules.length})</strong>
+            <p>
+              {policy.egress_rules.length === 0
+                ? 'No egress allow rules defined.'
+                : 'Egress rules are configured.'}
+            </p>
+          </div>
+        </article>
+      ))}
+
+      {!networkLoading && networkPolicies.length === 0 && (
+        <p>No NetworkPolicies found in the cluster.</p>
+      )}
+
+      <div className="events-footer">
+        <span>Showing {networkPolicies.length} policies</span>
+        <span>Source: {networkSource === 'live' ? 'Live Kubernetes API' : networkSource}</span>
+      </div>
+    </section>
+
+    <div className="section-notice">
+      <AlertTriangle size={18}/>
+      <div>
+        <strong>Policy interpretation</strong>
+        <p>
+          NetworkPolicies describe permitted traffic rules. They do not provide
+          actual traffic counts or prove that a connection was blocked.
+          Effective access depends on all applicable policies and the network
+          plugin.
+        </p>
+      </div>
+    </div>
+
+  </section>
+)}
+{activePage === 'Access Control' && (
+  <section className="k8s-workspace">
+
+    <div className="section-notice">
+      <Users size={18}/>
+      <div>
+        <strong>Live RBAC Access Control Monitoring</strong>
+        <p>
+          {rbacError
+            ? rbacError
+            : rbacLoading
+              ? 'Loading Kubernetes RBAC data...'
+              : 'Connected to Kubernetes API · Live RBAC data'}
+        </p>
+      </div>
+    </div>
+
+    <section className="stats-grid">
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Roles</span>
+          <div className="stat-icon blue"><Shield size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {rbacData?.summary?.total_roles ?? 0}
+        </div>
+        <div className="stat-bottom">
+          <span>Namespace roles</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>ClusterRoles</span>
+          <div className="stat-icon purple"><Boxes size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {rbacData?.summary?.total_cluster_roles ?? 0}
+        </div>
+        <div className="stat-bottom">
+          <span>Cluster-level roles</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>RoleBindings</span>
+          <div className="stat-icon green"><Users size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {rbacData?.summary?.total_role_bindings ?? 0}
+        </div>
+        <div className="stat-bottom">
+          <span>Namespace bindings</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>ClusterRoleBindings</span>
+          <div className="stat-icon orange"><LockKeyhole size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {rbacData?.summary?.total_cluster_role_bindings ?? 0}
+        </div>
+        <div className="stat-bottom">
+          <span>Cluster-wide bindings</span>
+          <span className="stat-trend green">Live data</span>
+        </div>
+      </article>
+
+    </section>
+
+    <section className="stats-grid">
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Broad Permission Roles</span>
+          <div className="stat-icon orange"><AlertTriangle size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {rbacData?.summary?.broad_permission_roles ?? 0}
+        </div>
+        <div className="stat-bottom">
+          <span>Wildcard permissions</span>
+          <span className="stat-trend">Review required</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top">
+          <span>Cluster Admin Bindings</span>
+          <div className="stat-icon orange"><ShieldAlert size={19}/></div>
+        </div>
+        <div className="stat-value">
+          {rbacData?.summary?.cluster_admin_bindings ?? 0}
+        </div>
+        <div className="stat-bottom">
+          <span>Highly privileged assignments</span>
+          <span className="stat-trend">Review required</span>
+        </div>
+      </article>
+
+    </section>
+
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Namespace Roles</h2>
+          <p>Permissions defined within Kubernetes namespaces</p>
+        </div>
+        <span className="severity low">LIVE</span>
+      </div>
+
+      {(rbacData?.roles ?? []).map((role, index) => (
+        <article className="policy-card" key={`${role.namespace}-${role.name}-${index}`}>
+          <div className="panel-header">
+            <div>
+              <h3>{role.name}</h3>
+              <p>Namespace: {role.namespace}</p>
+            </div>
+            <span className="severity low">ROLE</span>
+          </div>
+
+          {role.rules.map((rule, ruleIndex) => (
+            <div className="policy-rule" key={ruleIndex}>
+              <strong>Permission Rule {ruleIndex + 1}</strong>
+              <p>API Groups: {rule.api_groups.join(', ') || 'None'}</p>
+              <p>Resources: {rule.resources.join(', ') || 'None'}</p>
+              <p>Verbs: {rule.verbs.join(', ') || 'None'}</p>
+              {rule.broad_access && (
+                <span className="severity high">Broad permission — review</span>
+              )}
+            </div>
+          ))}
+        </article>
+      ))}
+    </section>
+
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Role Bindings</h2>
+          <p>Subjects assigned to namespace-level roles</p>
+        </div>
+      </div>
+
+      {(rbacData?.role_bindings ?? []).map((binding, index) => (
+        <article className="policy-card" key={`${binding.namespace}-${binding.name}-${index}`}>
+          <h3>{binding.name}</h3>
+          <p>Namespace: {binding.namespace}</p>
+          <p>
+            Assigned Role: {binding.role_ref.kind} / {binding.role_ref.name}
+          </p>
+
+          <strong>Subjects</strong>
+          {binding.subjects.map((subject, subjectIndex) => (
+            <div className="policy-rule" key={subjectIndex}>
+              <p>Type: {subject.kind}</p>
+              <p>Name: {subject.name}</p>
+              <p>Namespace: {subject.namespace || 'Cluster-level'}</p>
+            </div>
+          ))}
+        </article>
+      ))}
+    </section>
+
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>ClusterRoleBindings</h2>
+          <p>Cluster-wide role assignments</p>
+        </div>
+      </div>
+
+      {(rbacData?.cluster_role_bindings ?? []).map((binding, index) => (
+        <article className="policy-card" key={`${binding.name}-${index}`}>
+          <h3>{binding.name}</h3>
+          <p>
+            Assigned Role: {binding.role_ref.kind} / {binding.role_ref.name}
+          </p>
+
+          <strong>Subjects</strong>
+          {binding.subjects.map((subject, subjectIndex) => (
+            <div className="policy-rule" key={subjectIndex}>
+              <p>Type: {subject.kind}</p>
+              <p>Name: {subject.name}</p>
+              <p>Namespace: {subject.namespace || 'Cluster-level'}</p>
+            </div>
+          ))}
+
+          {binding.role_ref.name === 'cluster-admin' && (
+            <span className="severity high">
+              Highly privileged assignment
+            </span>
+          )}
+        </article>
+      ))}
+    </section>
+
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>ClusterRoles</h2>
+          <p>Cluster-level permission definitions</p>
+        </div>
+      </div>
+
+      {(rbacData?.cluster_roles ?? []).map((role, index) => (
+        <article className="policy-card" key={`${role.name}-${index}`}>
+          <h3>{role.name}</h3>
+
+          {role.rules.map((rule, ruleIndex) => (
+            <div className="policy-rule" key={ruleIndex}>
+              <strong>Permission Rule {ruleIndex + 1}</strong>
+              <p>API Groups: {rule.api_groups.join(', ') || 'None'}</p>
+              <p>Resources: {rule.resources.join(', ') || 'None'}</p>
+              <p>Verbs: {rule.verbs.join(', ') || 'None'}</p>
+              {rule.broad_access && (
+                <span className="severity high">Broad permission — review</span>
+              )}
+            </div>
+          ))}
+        </article>
+      ))}
+    </section>
+
+    <div className="section-notice">
+      <AlertTriangle size={18}/>
+      <div>
+        <strong>RBAC Security Information</strong>
+        <p>
+          Wildcard permissions and cluster-admin assignments are flagged
+          for review. A role definition alone does not establish who has
+          access; bindings determine which subjects receive permissions.
+        </p>
+      </div>
+    </div>
+
+    <div className="events-footer">
+      <span>
+        Source: {rbacData?.source === 'live' ? 'Live Kubernetes API' : 'Unavailable'}
+      </span>
+      <span>Refresh interval: 15 seconds</span>
+    </div>
+
+  </section>
+)}
           <div className="demo-banner">
             <div className="demo-banner-icon"><AlertTriangle size={17}/></div>
             <div><strong>Demonstration mode</strong><span> All metrics and events below are illustrative sample data, not readings from your Kubernetes cluster.</span></div>

@@ -91,14 +91,16 @@ KubeSentinel includes a web dashboard built with:
 | Endpoint | Purpose |
 |---|---|
 | `GET /` | Basic API status |
-| `GET /api/health` | Dashboard backend health response |
+| `GET /api/health` | Backend health and Kubernetes connection status |
 | `GET /api/cluster/nodes` | Retrieves Kubernetes node information |
 | `GET /api/cluster/pods` | Retrieves pod information across namespaces |
-| `GET /api/security/events` | Reads and returns parsed Falco events |
+| `GET /api/security/events` | Retrieves parsed Falco security events |
+| `GET /api/network/policies` | Retrieves Kubernetes NetworkPolicy information |
+| `GET /api/rbac/overview` | Retrieves Roles, ClusterRoles, RoleBindings and ClusterRoleBindings |
 
 The cluster node and pod endpoints query the Kubernetes API. The security-events endpoint reads Falco pod logs and parses JSON-formatted events.
 
-**Implementation note:** The current `/api/health` response contains static status fields. It should not be interpreted as an independent live verification of Kubernetes connectivity.
+**Implementation note:** The backend health endpoint was verified to report a healthy service and an active Kubernetes connection during testing. Dashboard metrics that still use demo data are identified as a remaining limitation.
 
 ## 6. Environment Configuration
 
@@ -116,29 +118,31 @@ The cluster node and pod endpoints query the Kubernetes API. The security-events
 
 ### 7.1 NetworkPolicy testing
 
-Network communication was tested between authorized and unauthorized workloads.
+Four active connectivity tests were conducted across `k8s-net-hardened` and `k8s-net-test`, using TCP port 8080.
 
 | Test | Expected result | Observed result |
 |---|---|---|
-| Authorized client to server on TCP 8080 | Allowed | Successful |
-| Unauthorized client to server on TCP 8080 | Blocked | Timed out |
-| Authorized client to server on TCP 8081 | Blocked | Timed out |
+| Authorized client to server in hardened namespace | Allowed | Successful |
+| Unauthorized client to server in hardened namespace | Blocked | Timed out |
+| Authorized client to server in test namespace | Allowed | Successful |
+| Unauthorized client to server in test namespace | Blocked | Timed out |
 
-Evidence: `evidence/m6-network/network-policy-test-results.txt`
+**Result:** 4/4 expected outcomes. Both namespaces currently have equivalent NetworkPolicy behavior.
 
 ### 7.2 RBAC testing
 
-The least-privilege ServiceAccount was tested against Kubernetes API permissions.
+### 7.2 RBAC testing
+
+Two ServiceAccounts were tested: `test-reader` in `k8s-net-test` and `app-service` in `rbac-lab`.
 
 | Operation | Observed result |
 |---|---|
-| List pods | Allowed |
-| Get secrets | Denied |
-| Create pods | Denied |
+| Read pods in own namespace | Allowed |
+| Create pods in own namespace | Denied |
+| Delete pods in own namespace | Denied |
+| Read pods in another namespace | Denied |
 
-The overprivileged ClusterRoleBinding was confirmed absent.
-
-Evidence: `evidence/m6-security/psa-rbac-hardening.txt`
+**Result:** 8/8 authorization checks passed across both ServiceAccounts.
 
 ### 7.3 Pod Security Admission and workload hardening
 
@@ -148,20 +152,22 @@ Evidence: `evidence/m6-security/psa-rbac-hardening.txt`
 
 ### 7.4 Falco runtime detection
 
-Falco was deployed to monitor runtime activity in the Kubernetes cluster. Custom rules were used to detect:
+Falco 0.45.2 was deployed using Helm chart 9.2.2. Three custom runtime detection rules were tested:
 
-- Shell execution inside a container.
-- Package-manager process execution inside a container.
+| Custom rule | Test activity | Result |
+|---|---|---|
+| Shell Spawned in Container | Shell execution in a test container | Detected |
+| Package Manager Executed in Container | `apt-get --version` in a test container | Detected |
+| Sensitive File Access in Container | Access to `/etc/shadow` | Detected |
 
-Built-in Falco detection of sensitive file access was also verified.
+**Result:** 3/3 custom rules successfully generated expected events.
 
-**Testing limitation:** The custom Sensitive File Access in Container rule remains unverified.
+The backend event endpoint also returned these events from live Falco logs.
 
-**Package-manager test note:** The BusyBox `dpkg --version` test returned an error because the BusyBox applet did not support that option. Falco nevertheless detected the `dpkg` process execution. This confirms process detection, not successful package installation or package management.
+**Testing limitation:** The package-manager test verified process execution detection, not successful package installation. Falco artifact installation and follow functionality were disabled after GHCR rate-limit errors prevented artifact downloads.
 
 Evidence:
-- `evidence/m6-falco/controlled-shell-detection.log`
-- `evidence/m6-falco/package-manager-detection.log`
+- `evidence/m6-falco/`
 - `evidence/m11-falco-runtime/`
 
 ### 7.5 Vulnerability and configuration assessment
@@ -178,18 +184,13 @@ Evidence: `evidence/m9-baseline/`
 
 | Milestone | Work completed | Status |
 |---|---|---|
-| M1 – Environment Setup | Kind cluster creation and Kubernetes environment verification | Completed |
-| M2 – Kubernetes Network Security | Calico installation and NetworkPolicy testing | Completed |
-| M3 – RBAC | ServiceAccounts, Roles, RoleBindings, and permission testing | Completed |
-| M4 – Workload Hardening | Security contexts and restricted PSA testing | Completed |
-| M5 – Falco Runtime Detection | Falco deployment and custom runtime rules | Completed |
-| M6 – Attack Simulation and Detection | Controlled network, RBAC, PSA, and runtime tests | Completed |
-| M7 – Security Assessment and Documentation | Assessment results, recommendations, and report | Completed |
-| M8 – Final Demonstration and Submission | Demonstration preparation and submission checks | In Progress |
-| M9 – Vulnerability Assessment | Trivy, Kubescape, and kube-bench baseline assessment | Completed |
-| M10 – Controlled Attack Simulations | Six controlled Kubernetes security test scenarios | Completed |
-| M11 – Falco Runtime Detection | Runtime detection validation; one custom rule remains unverified | Completed with limitation |
-| M12 – Final Project Verification | Final cluster, configuration, documentation, and evidence checks | In Progress |
+| M1–M5 | Environment setup, Calico networking, RBAC, workload hardening, and Falco deployment | Completed |
+| M6 | Controlled security testing and detection validation | Completed |
+| M7 | Live Kubernetes nodes and pods monitoring | Completed |
+| M8 | Network Security monitoring and dashboard integration | Completed |
+| M9 | RBAC and Access Control monitoring and dashboard integration | Completed |
+| M10 | Security testing, Falco validation, backend and frontend integration verification, and documentation updates | Completed |
+| M11 | Final documentation, research results, and project demonstration | Upcoming |
 
 Final assessment report: `reports/final-kubernetes-security-assessment.md`
 
@@ -281,14 +282,17 @@ The backend requires access to a configured Kubernetes cluster through kubeconfi
 ## 12. Current Limitations and Future Scope
 
 Current known limitations:
-- The custom Sensitive File Access in Container Falco rule has not yet been verified.
-- The package-manager test verified process detection, not successful package installation.
-- The dashboard health endpoint currently returns static status fields.
+
+- The package-manager test verified process execution detection, not successful package installation.
+- Falco artifact installation and follow functionality were disabled after GHCR rate-limit errors.
+- Overview and Reports pages still require final browser-level verification.
+- Continuous 15-second dashboard refresh behavior requires final observation.
+- Some dashboard indicators may still use demo metrics; not every displayed metric has been confirmed as live.
 - Dashboard operation depends on the Kubernetes cluster, kubeconfig, and Falco resources being available.
 
 Potential future improvements:
-- Verify and refine additional Falco rules.
-- Add dashboard filtering and richer event analysis.
+
+- Add richer dashboard filtering and event analysis.
 - Add centralized logging and alerting.
 - Automate vulnerability and configuration scanning.
 - Integrate security checks into CI/CD.

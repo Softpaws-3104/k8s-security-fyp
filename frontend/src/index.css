@@ -1,19 +1,67 @@
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, system-ui, sans-serif;
-  color: #e5e7eb;
-  background: #090e1a;
+  font-family: 'Inter', system-ui, sans-serif;
+  color: #e4eaf3;
+  background: #090f1b;
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --bg-primary: #090f1b;
+  --bg-secondary: #0c1422;
+  --bg-card: #111c2d;
+  --bg-elevated: #172438;
+  --border-color: #29374d;
+  --text-primary: #e4eaf3;
+  --text-secondary: #aebbd0;
+  --text-muted: #78879b;
+  --accent-blue: #65aaff;
+  --accent-cyan: #54d6e8;
+  --status-green: #36cb8c;
+  --status-orange: #f59e45;
+  --status-red: #ef5350;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: var(--bg-primary);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #ffffff;
+  background: #245b91;
 }

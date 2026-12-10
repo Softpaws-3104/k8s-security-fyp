@@ -44,6 +44,8 @@ function App() {
   const [activePage, setActivePage] = useState('Overview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [k8sSearch, setK8sSearch] = useState('')
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
+  const [globalSearch, setGlobalSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState('All')
   const [nodes, setNodes] = useState([])
   const [pods, setPods] = useState([])
@@ -60,6 +62,11 @@ function App() {
   const [rbacData, setRbacData] = useState(null)
   const [rbacLoading, setRbacLoading] = useState(true)
   const [rbacError, setRbacError] = useState('')
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notificationsRead, setNotificationsRead] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [eventMenuOpen, setEventMenuOpen] = useState(null)
+  const [selectedEvent, setSelectedEvent] = useState(null)
 useEffect(() => {
   let cancelled = false
 
@@ -240,6 +247,41 @@ const filteredPods = pods.filter(pod => {
   return matchesNamespace && matchesSearch
 })
 
+const globalSearchQuery = globalSearch.trim().toLowerCase()
+
+const globalSearchResults = globalSearchQuery
+  ? [
+      ...pods
+        .filter(pod => JSON.stringify(pod).toLowerCase().includes(globalSearchQuery))
+        .map(pod => ({
+          title: pod.name || 'Unnamed pod',
+          detail: `Pod · ${pod.namespace || 'Unknown namespace'}`,
+          page: 'Kubernetes',
+        })),
+      ...nodes
+        .filter(node => JSON.stringify(node).toLowerCase().includes(globalSearchQuery))
+        .map(node => ({
+          title: node.name || 'Kubernetes node',
+          detail: `Node · ${node.status || 'Cluster resource'}`,
+          page: 'Kubernetes',
+        })),
+      ...falcoEvents
+        .filter(event => JSON.stringify(event).toLowerCase().includes(globalSearchQuery))
+        .map(event => ({
+          title: event.rule || event.rule_name || 'Falco security event',
+          detail: event.priority || event.output || 'Security event',
+          page: 'Threat Detection',
+        })),
+      ...networkPolicies
+        .filter(policy => JSON.stringify(policy).toLowerCase().includes(globalSearchQuery))
+        .map(policy => ({
+          title: policy.name || 'Network policy',
+          detail: `Network Security · ${policy.namespace || 'Policy'}`,
+          page: 'Network Security',
+        })),
+    ].slice(0, 10)
+  : []
+
 const stats = [
   {
     label: 'Cluster Status',
@@ -322,7 +364,7 @@ const stats = [
         </nav>
 
         <div className="nav-heading tools-heading">SYSTEM</div>
-        <button className="nav-link"><Settings size={18}/><span>Settings</span></button>
+        <button className={`nav-link ${activePage === "Settings" ? "active" : ""}`} onClick={() => { setActivePage("Settings"); setSidebarOpen(false) }}><Settings size={18}/><span>Settings</span></button>
 
         <div className="sidebar-bottom">
           <div className="connection-card">
@@ -334,12 +376,34 @@ const stats = [
             <span className="connection-label">
               {clusterLoading ? "CONNECTING" : clusterError ? "CLUSTER OFFLINE" : "CLUSTER CONNECTED"}
             </span>
-          </div>
+             </div>
           <div className="profile">
-            <div className="avatar">KS</div>
-            <div className="profile-info"><strong>Security Admin</strong><span>Project workspace</span></div>
-            <MoreHorizontal size={19} className="muted"/>
-          </div>
+  <div className="avatar">KS</div>
+  <div className="profile-info">
+    <strong>Security Admin</strong>
+    <span>Project workspace</span>
+  </div>
+  <button
+    className="icon-button"
+    onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+    aria-label="Open profile menu"
+    aria-expanded={profileMenuOpen}
+  >
+    <MoreHorizontal size={19} />
+  </button>
+
+  {profileMenuOpen && (
+    <div className="profile-menu">
+      <strong>Security Admin</strong>
+      <p>Role: Project Administrator</p>
+      <p>Workspace: KubeSentinel</p>
+      <p>Environment: Kind · Calico</p>
+      <button onClick={() => setProfileMenuOpen(false)}>
+        Close
+      </button>
+    </div>
+  )}
+</div>
         </div>
       </aside>
 
@@ -354,11 +418,109 @@ const stats = [
               <span className={`status-dot ${(clusterLoading || falcoLoading) ? "orange-dot" : (clusterError || falcoError) ? "red-dot" : "green-dot"}`}/>
               {(clusterLoading || falcoLoading) ? "CONNECTING" : (clusterError || falcoError) ? "CONNECTION ISSUE" : "LIVE ENVIRONMENT"}
             </div>
-            <button className="icon-button" aria-label="Search"><Search size={19}/></button>
-            <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19}/><i/></button>
+            <button
+              className="icon-button"
+              aria-label="Search"
+              onClick={() => setGlobalSearchOpen(value => !value)}
+            >
+              <Search size={19}/>
+
+            </button>
+             <button
+               className="icon-button notification-button"
+              aria-label="Notifications"
+            onClick={() => setNotificationsOpen(value => !value)}
+           aria-expanded={notificationsOpen}
+            >
+           <Bell size={19}/>
+            <i/>
+          </button>
             <div className="top-avatar">KS</div>
           </div>
         </header>
+
+        {globalSearchOpen && (
+          <div className="global-search-panel">
+            <Search size={18}/>
+            <input
+              type="text"
+              placeholder="Search pods, nodes, events, policies..."
+              value={globalSearch}
+              onChange={event => setGlobalSearch(event.target.value)}
+              autoFocus
+            />
+            <button onClick={() => { setGlobalSearch(''); setGlobalSearchOpen(false) }}>
+              Close
+            </button>
+
+            {globalSearchQuery && (
+              <div className="global-search-results">
+                {globalSearchResults.length > 0 ? (
+                  globalSearchResults.map((result, index) => (
+                    <button
+                      className="global-search-result"
+                      key={`${result.page}-${result.title}-${index}`}
+                      onClick={() => {
+                        setActivePage(result.page)
+                        setGlobalSearchOpen(false)
+                        setGlobalSearch('')
+                      }}
+                    >
+                      <span>
+                        <strong>{result.title}</strong>
+                        <small>{result.detail}</small>
+                      </span>
+                      <small>{result.page}</small>
+                    </button>
+                  ))
+                ) : (
+                  <p>No matching live resources found.</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {notificationsOpen && (
+          <div className="notifications-panel">
+            <div className="notifications-header">
+              <div>
+                <strong>Notifications</strong>
+                <small>{falcoEvents.length} Falco events loaded</small>
+              </div>
+              <button
+                onClick={() => setNotificationsRead(true)}
+                disabled={notificationsRead || falcoEvents.length === 0}
+              >
+                Mark as read
+              </button>
+            </div>
+
+            {falcoLoading ? (
+              <p>Loading Falco events...</p>
+            ) : falcoError ? (
+              <p>{falcoError}</p>
+            ) : falcoEvents.length > 0 ? (
+              falcoEvents.slice(0, 5).map((event, index) => (
+                <div
+                  className="notification-item"
+                  key={`${event.time}-${event.rule}-${index}`}
+                >
+                  <div>
+                    <strong>{event.rule || 'Falco event'}</strong>
+                    <span>{event.priority || 'Unknown severity'}</span>
+                  </div>
+                  <p>{event.output || 'No event details available.'}</p>
+                  <small>
+                    {event.time || 'Time unavailable'} · {event.hostname || 'Unknown host'}
+                  </small>
+                </div>
+              ))
+            ) : (
+              <p>No Falco events available.</p>
+            )}
+          </div>
+        )}
 
         <div className="page-container">
           <div className="page-heading">
@@ -383,7 +545,7 @@ const stats = [
 
 
 {activePage === 'Threat Detection' && (
-  <section className="k8s-workspace">
+  <section className="k8s-workspace threat-workspace">
 
     <div className="section-notice">
       <ShieldAlert size={18}/>
@@ -481,7 +643,8 @@ const stats = [
                   </td>
                   <td>
                     <span className={`severity ${
-                      priority.toLowerCase() === 'critical' ? 'high' :
+                      priority.toLowerCase() === 'critical' ? 'critical' :
+                      priority.toLowerCase() === 'error' ? 'high' :
                       priority.toLowerCase() === 'warning' ? 'medium' : 'low'
                     }`}>
                       {priority}
@@ -526,7 +689,7 @@ const stats = [
 
          
 {activePage === 'Kubernetes' && (
-  <section className="k8s-workspace">
+  <section className="k8s-workspace kubernetes-workspace">
 
     <div className="section-notice">
       <Activity size={18}/>
@@ -734,7 +897,7 @@ const stats = [
           )}
 
 {activePage === 'Network Security' && (
-  <section className="k8s-workspace">
+  <section className="k8s-workspace network-workspace">
 
     <div className="section-notice">
       <Network size={18}/>
@@ -926,7 +1089,7 @@ const stats = [
   </section>
 )}
 {activePage === 'Access Control' && (
-  <section className="k8s-workspace">
+  <section className="k8s-workspace access-control-workspace">
 
     <div className="section-notice">
       <Users size={18}/>
@@ -1177,6 +1340,236 @@ const stats = [
 
   </section>
 )}
+
+{activePage === 'Reports' && (
+  <section className="page-container reports-workspace">
+    <div className="section-header">
+      <div>
+        <h2>Security Reports</h2>
+        <p>Live Kubernetes and security monitoring summary.</p>
+      </div>
+      <button
+        className="period-button"
+        onClick={() => {
+          const report = {
+            generated_at: new Date().toISOString(),
+            note: 'Falco events represent the latest 100 events loaded by the dashboard.',
+            cluster: {
+              total_nodes: nodes.length,
+              ready_nodes: nodes.filter(node => node.status === 'Ready').length,
+              total_pods: pods.length,
+              running_pods: pods.filter(pod => pod.status === 'Running').length,
+              unhealthy_pods: pods.filter(pod => !pod.healthy).length,
+            },
+            security: {
+              loaded_falco_events: falcoEvents.length,
+              source: falcoSource,
+              recent_events: falcoEvents.slice(0, 20),
+            },
+            network: {
+              total_policies: networkPolicies.length,
+              source: networkSource,
+              policies: networkPolicies,
+            },
+            rbac: rbacData,
+          }
+
+          const blob = new Blob(
+            [JSON.stringify(report, null, 2)],
+            { type: 'application/json' }
+          )
+          const url = URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = 'kubesentinel-security-report.json'
+          link.click()
+          URL.revokeObjectURL(url)
+        }}
+      >
+        Export JSON
+      </button>
+    </div>
+
+    <section className="stats-grid">
+      <article className="stat-card">
+        <div className="stat-top"><span>Total Nodes</span></div>
+        <div className="stat-value">{nodes.length}</div>
+        <div className="stat-bottom">
+          <span>{nodes.filter(node => node.status === 'Ready').length} Ready</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top"><span>Total Pods</span></div>
+        <div className="stat-value">{pods.length}</div>
+        <div className="stat-bottom">
+          <span>{pods.filter(pod => pod.status === 'Running').length} Running</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top"><span>Falco Events</span></div>
+        <div className="stat-value">{falcoEvents.length}</div>
+        <div className="stat-bottom">
+          <span>Latest 100-event API window</span>
+        </div>
+      </article>
+
+      <article className="stat-card">
+        <div className="stat-top"><span>Network Policies</span></div>
+        <div className="stat-value">{networkPolicies.length}</div>
+        <div className="stat-bottom">
+          <span>{networkSource === 'live' ? 'Live source' : 'Source unavailable'}</span>
+        </div>
+      </article>
+    </section>
+
+    <section className="content-grid">
+      <article className="panel">
+        <div className="panel-header">
+          <div>
+            <h2>Cluster Health</h2>
+            <p>Current Kubernetes resource status</p>
+          </div>
+        </div>
+        <p>Ready nodes: {nodes.filter(node => node.status === 'Ready').length} / {nodes.length}</p>
+        <p>Running pods: {pods.filter(pod => pod.status === 'Running').length} / {pods.length}</p>
+        <p>Unhealthy pods: {pods.filter(pod => !pod.healthy).length}</p>
+        <p>Cluster data: {clusterLoading ? 'Loading' : clusterError || 'Available'}</p>
+      </article>
+
+      <article className="panel">
+        <div className="panel-header">
+          <div>
+            <h2>Security Overview</h2>
+            <p>Falco monitoring status</p>
+          </div>
+        </div>
+        <p>Loaded events: {falcoEvents.length}</p>
+        <p>Source: {falcoSource}</p>
+        <p>Status: {falcoLoading ? 'Loading' : falcoError || 'Available'}</p>
+        <p>Network policies: {networkPolicies.length}</p>
+        <p>RBAC status: {rbacLoading ? 'Loading' : rbacError || 'Available'}</p>
+      </article>
+    </section>
+
+    <article className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Recent Security Events</h2>
+          <p>Latest events returned by the Falco API</p>
+        </div>
+      </div>
+
+      {falcoError ? (
+        <p>{falcoError}</p>
+      ) : falcoEvents.length === 0 ? (
+        <p>No security events are currently available.</p>
+      ) : (
+        <div className="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Rule</th>
+                <th>Priority</th>
+                <th>Time</th>
+                <th>Output</th>
+              </tr>
+            </thead>
+            <tbody>
+              {falcoEvents.slice(0, 10).map((event, index) => (
+                <tr key={`${event.time || 'event'}-${index}`}>
+                  <td>{event.rule || event.rule_name || 'Unknown'}</td>
+                  <td>{event.priority || 'Unknown'}</td>
+                  <td>{event.time || '—'}</td>
+                  <td>{event.output || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </article>
+
+    <div className="events-footer">
+      <span>Refresh interval: 15 seconds</span>
+      <span>Report data is sourced from the connected backend APIs.</span>
+    </div>
+  </section>
+)}
+
+
+{activePage === 'Settings' && (
+  <section className="page-container settings-workspace">
+    <div className="section-header">
+      <div>
+        <h2>Application Settings</h2>
+        <p>Monitor your KubeSentinel configuration and connections.</p>
+      </div>
+    </div>
+
+    <article className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Backend Connection</h2>
+          <p>FastAPI service · 127.0.0.1:8000</p>
+        </div>
+        <span className={`severity ${clusterError || falcoError ? 'high' : 'low'}`}>
+          {clusterError || falcoError ? 'Check connection' : 'Connected'}
+        </span>
+      </div>
+      <p>Kubernetes API: {clusterLoading ? 'Checking...' : clusterError || 'Available'}</p>
+      <p>Falco API: {falcoLoading ? 'Checking...' : falcoError || 'Available'}</p>
+      <p>Network API: {networkLoading ? 'Checking...' : networkError || 'Available'}</p>
+      <p>RBAC API: {rbacLoading ? 'Checking...' : rbacError || 'Available'}</p>
+    </article>
+
+    <article className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Monitoring Configuration</h2>
+          <p>Current frontend data refresh configuration.</p>
+        </div>
+      </div>
+      <p>Cluster data refresh: 15 seconds</p>
+      <p>Falco event refresh: 15 seconds</p>
+      <p>Network policy refresh: 15 seconds</p>
+      <p>RBAC data refresh: 15 seconds</p>
+      <p>Falco event limit: 100 events</p>
+    </article>
+
+    <article className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>Cluster Information</h2>
+          <p>Current Kubernetes environment.</p>
+        </div>
+      </div>
+      <p>Total nodes: {nodes.length}</p>
+      <p>Total pods: {pods.length}</p>
+      <p>Network policies: {networkPolicies.length}</p>
+      <p>Falco events loaded: {falcoEvents.length}</p>
+      <p>RBAC information: {rbacData ? 'Available' : 'Unavailable'}</p>
+    </article>
+
+    <article className="panel">
+      <div className="panel-header">
+        <div>
+          <h2>About KubeSentinel</h2>
+          <p>Kubernetes Security Monitoring Dashboard</p>
+        </div>
+      </div>
+      <p>Frontend: React + Vite</p>
+      <p>Backend: FastAPI</p>
+      <p>Container monitoring: Falco</p>
+      <p>Cluster environment: Kind + Calico</p>
+      <p>Security monitoring: Runtime events, network policies and RBAC.</p>
+    </article>
+  </section>
+)}
+
+          {activePage === 'Overview' && (
+          <>
           <div className="demo-banner">
             <div className="demo-banner-icon"><AlertTriangle size={17}/></div>
             <div><strong>Demonstration mode</strong><span> All metrics and events below are illustrative sample data, not readings from your Kubernetes cluster.</span></div>
@@ -1253,19 +1646,69 @@ const stats = [
               <table className="events-table">
                 <thead><tr><th>EVENT</th><th>NAMESPACE</th><th>SEVERITY</th><th>TIME</th><th></th></tr></thead>
                 <tbody>
-                  {events.map(({ name, namespace, severity, time, icon: Icon }) => (
-                    <tr key={name}>
-                      <td><div className="event-name"><div className="event-icon"><Icon size={16}/></div>{name}</div></td>
-                      <td><span className="namespace">{namespace}</span></td>
-                      <td><span className={`severity ${severity.toLowerCase()}`}>{severity}</span></td>
-                      <td className="event-time">{time}</td>
-                      <td><button className="row-more" aria-label="Event options"><MoreHorizontal size={18}/></button></td>
-                    </tr>
-                  ))}
+                  {events.map(event => {
+                    const { name, namespace, severity, time, icon: Icon } = event
+                    return (
+                      <tr key={name}>
+                        <td><div className="event-name"><div className="event-icon"><Icon size={16}/></div>{name}</div></td>
+                        <td><span className="namespace">{namespace}</span></td>
+                        <td><span className={`severity ${severity.toLowerCase()}`}>{severity}</span></td>
+                        <td className="event-time">{time}</td>
+                        <td className="event-actions-cell">
+                          <button
+                            className="row-more"
+                            aria-label={`Options for ${name}`}
+                            aria-expanded={eventMenuOpen === name}
+                            onClick={() => setEventMenuOpen(eventMenuOpen === name ? null : name)}
+                          >
+                            <MoreHorizontal size={18}/>
+                          </button>
+                          {eventMenuOpen === name && (
+                            <div className="event-action-menu">
+                              <button onClick={() => {
+                                setSelectedEvent(event)
+                                setEventMenuOpen(null)
+                              }}>View details</button>
+                              <button onClick={() => {
+                                const details = `Event: ${name}\nNamespace: ${namespace}\nSeverity: ${severity}\nTime: ${time}\nSource: Demo dataset`
+                                navigator.clipboard.writeText(details)
+                                setEventMenuOpen(null)
+                              }}>Copy event information</button>
+                              <button onClick={() => {
+                                setEventMenuOpen(null)
+                                setActivePage('Threat Detection')
+                              }}>Investigate in Threat Detection</button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
             <div className="events-footer"><span>Showing 4 illustrative events</span><span>Source: Demo dataset</span></div>
+            {selectedEvent && (
+              <div className="event-details-overlay" onClick={() => setSelectedEvent(null)}>
+                <div className="event-details-modal" role="dialog" aria-modal="true" aria-labelledby="event-details-title" onClick={event => event.stopPropagation()}>
+                  <div className="event-details-heading">
+                    <h3 id="event-details-title">Event details</h3>
+                    <button className="row-more" aria-label="Close event details" onClick={() => setSelectedEvent(null)}><X size={18}/></button>
+                  </div>
+                  <p className="event-details-description">Illustrative dashboard event · Demo dataset</p>
+                  <div className="event-details-list">
+                    <div><span>Event</span><strong>{selectedEvent.name}</strong></div>
+                    <div><span>Namespace</span><strong>{selectedEvent.namespace}</strong></div>
+                    <div><span>Severity</span><strong>{selectedEvent.severity}</strong></div>
+                    <div><span>Time</span><strong>{selectedEvent.time}</strong></div>
+                  </div>
+                  <button className="view-all" onClick={() => {
+                    setSelectedEvent(null)
+                    setActivePage('Threat Detection')
+                  }}>Investigate in Threat Detection <ArrowUpRight size={15}/></button>
+                </div>
+              </div>
+            )}
           </section>
 
           <footer className="footer">
@@ -1273,6 +1716,8 @@ const stats = [
             <span><Globe size={13}/> Kubernetes Security Project</span>
             <span><Zap size={13}/> React · Vite · Tailwind CSS</span>
           </footer>
+          </>
+          )}
         </div>
       </main>
     </div>

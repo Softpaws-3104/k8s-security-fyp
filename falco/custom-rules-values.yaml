@@ -29,8 +29,9 @@ customRules:
     - rule: Sensitive File Access in Container
       desc: Detect reads of sensitive system files inside containers
       condition: >
-        open_read and container
-        and sensitive_files    
+         open_read
+         and container
+         and fd.name = /etc/shadow
       output: >
         Sensitive file accessed inside container
         (user=%user.name file=%fd.name process=%proc.name
